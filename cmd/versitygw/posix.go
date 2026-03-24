@@ -30,6 +30,7 @@ var (
 	versioningDir        string
 	dirPerms             uint
 	sidecar              string
+	sqlitecar            string
 	nometa               bool
 	forceNoTmpFile       bool
 	forceNoCopyFileRange bool
@@ -90,6 +91,12 @@ will be translated into the file /mnt/fs/gwroot/mybucket/a/b/c/myobject`,
 				EnvVars:     []string{"VGW_META_SIDECAR"},
 				Destination: &sidecar,
 			},
+			&cli.StringFlag{
+				Name:        "sqlite",
+				Usage:       "use provided directory to store metadata in sqlite databases per bucket",
+				EnvVars:     []string{"VGW_META_SQLITE"},
+				Destination: &sqlitecar,
+			},
 			&cli.IntFlag{
 				Name:        "concurrency",
 				Usage:       "maximum concurrent actions allowed",
@@ -134,6 +141,14 @@ func runPosix(ctx *cli.Context) error {
 		return fmt.Errorf("cannot use both nometa and sidecar metadata")
 	}
 
+	if nometa && sqlitecar != "" {
+		return fmt.Errorf("cannot use both nometa and sqlite metadata")
+	}
+
+	if sqlitecar != "" && sidecar != "" {
+		return fmt.Errorf("cannot use both sqlite and sidecar metadata")
+	}
+
 	if actionsConcurrency <= 0 {
 		return fmt.Errorf("concurrency must be positive, got %d", actionsConcurrency)
 	}
@@ -159,6 +174,13 @@ func runPosix(ctx *cli.Context) error {
 		}
 		ms = sc
 		opts.SideCarDir = sidecar
+	case sqlitecar != "":
+		sc, err := meta.NewSqliteCar(sqlitecar)
+		if err != nil {
+			return fmt.Errorf("failed to init sqlite metadata: %w", err)
+		}
+		ms = sc
+		opts.SqliteCarDir = sqlitecar
 	case nometa:
 		ms = meta.NoMeta{}
 	default:
